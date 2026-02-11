@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>新闻智能分类系统</title>
+    <!-- 引入样式库，快速构建美观界面 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 min-h-screen">
+    <div class="container mx-auto px-4 py-8 max-w-6xl">
+        <!-- 页面头部 -->
+        <header class="text-center mb-8">
+            <h1 class="text-3xl font-bold text-gray-800 mb-2">新闻Agent</h1>
+            <p class="text-gray-500">一键完成新闻分类、查看分类结果与数据统计</p>
+        </header>
+
+        <!-- 操作按钮区 -->
+        <div class="bg-white rounded-lg shadow p-6 mb-6 flex flex-wrap gap-4 justify-center">
+            <button onclick="runAgent()" class="bg-blue-600 text-white px-6 py-2 rounded hover:bg-blue-700 transition">
+                一键运行
+            </button>
+            <button onclick="getStats()" class="bg-green-600 text-white px-6 py-2 rounded hover:bg-green-700 transition">
+                刷新新闻统计
+            </button>
+            <button onclick="getResults()" class="bg-purple-600 text-white px-6 py-2 rounded hover:bg-purple-700 transition">
+                刷新新闻内容
+            </button>
+        </div>
+
+        <!-- 状态提示框 -->
+        <div id="statusBox" class="hidden p-4 rounded mb-6 text-center font-medium"></div>
+
+        <!-- 统计数据展示区 -->
+        <section class="bg-white rounded-lg shadow p-6 mb-6">
+            <h2 class="text-xl font-semibold mb-4 text-gray-800">新闻统计</h2>
+            <div id="statsContainer" class="overflow-x-auto">
+                <p class="text-gray-500 text-center">点击上方按钮加载统计数据</p>
+            </div>
+        </section>
+
+        <!-- 分类结果展示区 -->
+        <section class="bg-white rounded-lg shadow p-6">
+            <h2 class="text-xl font-semibold mb-4 text-gray-800">新闻内容</h2>
+            <div id="resultsContainer" class="max-h-[600px] overflow-y-auto">
+                <p class="text-gray-500 text-center">点击上方按钮加载新闻内容</p>
+            </div>
+        </section>
+    </div>
+
+    <script>
+        // 后端接口基础地址
+        const BASE_URL = "http://localhost:8000";
+
+        /**
+         * 状态提示框通用方法
+         * @param {string} text 提示文字
+         * @param {string} type 类型：success/error/loading
+         */
+        function showStatus(text, type) {
+            const box = document.getElementById('statusBox');
+            box.classList.remove('hidden', 'bg-green-100', 'text-green-800', 'bg-red-100', 'text-red-800', 'bg-blue-100', 'text-blue-800');
+            box.textContent = text;
+            box.classList.remove('hidden');
+            // 根据类型设置样式
+            if (type === 'success') box.classList.add('bg-green-100', 'text-green-800');
+            else if (type === 'error') box.classList.add('bg-red-100', 'text-red-800');
+            else if (type === 'loading') box.classList.add('bg-blue-100', 'text-blue-800');
+            // 3秒后自动隐藏成功/错误提示
+            if (type !== 'loading') setTimeout(() => box.classList.add('hidden'), 3000);
+        }
+
+        /**
+         * 一键运行Agent全流程
+         */
+        async function runAgent() {
+            showStatus('正在执行新闻分类全流程，请耐心等待...', 'loading');
+            try {
+                const res = await fetch(`${BASE_URL}/agent/run`, { method: 'POST' });
+                const data = await res.json();
+                if (res.ok) {
+                    showStatus('执行成功！分类结果已保存至文件', 'success');
+                    // 执行完成后自动刷新数据
+                    getStats();
+                    getResults();
+                } else {
+                    showStatus(`执行失败：${data.detail}`, 'error');
+                }
+            } catch (err) {
+                showStatus(`请求失败：请检查后端服务是否启动 ${err}`, 'error');
+            }
+        }
+
+        /**
+         * 获取分类统计数据
+         */
+        async function getStats() {
+            showStatus('加载统计数据中...', 'loading');
+            try {
+                const res = await fetch(`${BASE_URL}/agent/stats`);
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.detail || '加载失败');
+                
+                // 渲染统计表格
+                let html = `<table class="w-full border-collapse">
+                            <thead>
+                                <tr class="bg-gray-200">
+                                    <th class="border p-3 text-left">分类名称</th>
+                                    <th class="border p-3 text-left">新闻数量</th>
+                                </tr>
+                            </thead>
+                            <tbody>`;
+                data.forEach(item => {
+                    html += `<tr class="hover:bg-gray-50">
+                                <td class="border p-3">${item.分类名称}</td>
+                                <td class="border p-3">${item.新闻数量}</td>
+                             </tr>`;
+                });
+                html += `</tbody></table>`;
+                document.getElementById('statsContainer').innerHTML = html;
+                showStatus('统计数据加载完成', 'success');
+            } catch (err) {
+                document.getElementById('statsContainer').innerHTML = `<p class="text-red-500 text-center">${err.message}</p>`;
+                showStatus(err.message, 'error');
+            }
+        }
+
+        /**
+         * 获取全部分类结果
+         */
+        async function getResults() {
+            showStatus('加载全部分类结果中...', 'loading');
+            try {
+                const res = await fetch(`${BASE_URL}/agent/results`);
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.detail || '加载失败');
+
+                // 渲染结果列表
+                let html = '<div class="space-y-4">';
+                data.forEach((item, index) => {
+                    html += `<div class="border p-4 rounded hover:shadow-sm">
+                                <p class="font-medium text-gray-800">${index+1}. ${item.文章标题}</p>
+                                <p class="text-sm text-gray-500 mt-1 line-clamp-2">${item.文章正文_摘要}</p>
+                                <span class="inline-block bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded mt-2">分类：${item.分类结果}</span>
+                             </div>`;
+                });
+                html += '</div>';
+                document.getElementById('resultsContainer').innerHTML = html;
+                showStatus('分类结果加载完成', 'success');
+            } catch (err) {
+                document.getElementById('resultsContainer').innerHTML = `<p class="text-red-500 text-center">${err.message}</p>`;
+                showStatus(err.message, 'error');
+            }
+        }
+    </script>
+</body>
+</html>
